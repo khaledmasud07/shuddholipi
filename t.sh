@@ -1,0 +1,1 @@
+MSYS_NO_PATHCONV=1 /c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe -nologo -codepage:65001 '-out:tests\tests.exe' 'tests\Tests.cs' 'src\Ansi.cs' 'src\Phonetic.cs' && ./tests/tests.exe conv tests/words.txt tests/out.tsv

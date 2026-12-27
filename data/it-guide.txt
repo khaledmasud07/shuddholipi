@@ -1,0 +1,22 @@
+ShuddhoLipi: how an administrator can allow it
+
+Check first
+  Compare the exe with SHA256.txt:            Get-FileHash .\ShuddhoLipi.exe
+  Look at the signature:                      Get-AuthenticodeSignature .\ShuddhoLipi.exe
+  Or rebuild it yourself from source.zip with build.ps1.
+
+Pick one
+1. Allow this one file by hash (narrowest).
+   AppLocker or App Control for Business: a file hash rule for ShuddhoLipi.exe.
+   Microsoft Defender for Endpoint: Indicators > File hashes > Allow.
+   Other antivirus products: an allow entry for the SHA-256 value. The hash changes with every new version.
+2. Trust the publisher certificate.
+   Import ShuddhoLipi.cer into "Trusted Publishers" and "Trusted Root Certification Authorities" by Group Policy.
+   This trusts everything signed with that key, so prefer option 1 for a single user.
+3. Run it without the keyboard hook.
+   Put NoHook=1 in settings.ini. Typing then happens only in the app's own window, and text is copied from there.
+
+False alarm in Microsoft Defender
+   Submit the file at https://www.microsoft.com/wdsi/filesubmission and choose "Incorrectly detected".
+
+Please do not turn antivirus off or exclude whole folders for this app; the options above are enough.

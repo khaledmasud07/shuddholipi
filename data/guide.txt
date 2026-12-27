@@ -1,0 +1,29 @@
+Avro ফোনেটিকের মতোই লিখুন।
+
+স্বর:  o অ   a আ   i ই   I/ee ঈ   u/oo উ   U ঊ   rri ঋ   e এ   OI ঐ   O ও   OU ঔ
+ক-বর্গ:  k ক   kh খ   g গ   gh ঘ   Ng ঙ
+চ-বর্গ:  c চ   ch ছ   j জ   jh ঝ   NG ঞ
+ট-বর্গ:  T ট   Th ঠ   D ড   Dh ঢ   N ণ
+ত-বর্গ:  t ত   th থ   d দ   dh ধ   n ন
+প-বর্গ:  p প   ph/f ফ   b ব   bh/v ভ   m ম
+অন্যান্য:  z য   r র   l ল   sh/S শ   Sh ষ   s স   h হ   R ড়   Rh ঢ়   y/Y য়
+চিহ্ন:  t`` ৎ   ng ং   : ঃ   ^ ঁ   . ।   $ ৳   .` ইংরেজি ডট
+
+ফলা:  y বা Z য-ফলা (bZbohar ব্যবহার)   w ব-ফলা (bishw বিশ্ব)   r র-ফলা (prothom প্রথম)
+রেফ:  rr (korrm কর্ম, sUrrzo সূর্য)
+
+যেকোনো দুই অক্ষর জোড়া দিতে মাঝে ,, দিন:
+    ruk,,miNI  রুক্মিণী        khoR,,go  খড়্গ
+শব্দের শেষে ,, দিলে হসন্ত দেখাবে:  bak,,  বাক্‌
+
+সাজেশন এলে ↓ ↑ দিয়ে বাছুন, তারপর স্পেস দিন।
+    lokkhi লিখলে লক্ষ্মী, akangkha লিখলে আকাঙ্ক্ষা পাবেন।
+
+ভুল বানান নিজে ঠিক হয়:  projukti লিখে স্পেস দিলে প্রযুক্তি হবে।
+    না চাইলে সাথে সাথে Backspace চাপুন, আগের বানান ফিরে আসবে।
+    মেনু থেকে এটি বন্ধ করা যায়।
+
+Word-এ SutonnyMJ লেখার আগে:
+১. ফন্ট SutonnyMJ দিন।
+২. বাংলা চালু থাকলে অ্যাপ Word-এর AutoCorrect-এর তিনটি অপশন বন্ধ রাখে, কারণ সেগুলো SutonnyMJ কোড বদলে দেয়। English-এ ফিরলে আগের সেটিং ফিরে আসে।
+    মেনু থেকে এটি বন্ধ করলে নিজে বন্ধ করুন: File > Options > Proofing > AutoCorrect Options > "Correct TWo INitial CApitals", "Capitalize first letter of sentences", "Replace text as you type"।

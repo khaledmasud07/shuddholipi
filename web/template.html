@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>শুদ্ধলিপি</title>
+<style>
+:root { color-scheme: light; --green: #006a4e; --line: #c9d1cd; --soft: #e3f0eb; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; min-height: 540px; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; background: #f5f7f6; color: #1c2421; font: 16px "Nirmala UI", "Segoe UI", sans-serif; }
+header, .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+h1 { font-size: 22px; margin: 0 12px 0 0; color: var(--green); }
+label { font-weight: 600; }
+.note { color: #55615c; font-size: 14px; }
+textarea { flex: 1; min-height: 110px; width: 100%; resize: none; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #111; font: 20px/1.5 "Nirmala UI", sans-serif; }
+#ansi { font: 25px/1.35 SutonnyMJ, "Nirmala UI", sans-serif; }
+button { font: inherit; padding: 6px 13px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+button:hover { border-color: var(--green); }
+button.main { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+#hints { min-height: 40px; }
+#hints button.on { background: var(--soft); border-color: var(--green); }
+#nofont { color: #a11d2a; font-weight: 600; }
+details { font-size: 15px; } summary { cursor: pointer; } details p { margin: 6px 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>শুদ্ধলিপি</h1>
+  <button id="lang" class="main" title="F9">বাংলা</button>
+  <span class="note">F9 চেপে বাংলা/ইংরেজি বদলান। ইন্টারনেট লাগে না, লেখা কোথাও সেভ বা পাঠানো হয় না।</span>
+</header>
+<label for="uni">এখানে লিখুন (ami → আমি)</label>
+<textarea id="uni" spellcheck="false" autocomplete="off" autofocus></textarea>
+<div id="hints" class="row" aria-live="polite"></div>
+<div class="row">
+  <button id="copyA" class="main">SutonnyMJ কপি (Word-এর জন্য)</button>
+  <button id="copyU">ইউনিকোড কপি</button>
+  <button id="toU">↑ বিজয় থেকে ইউনিকোড</button>
+  <button id="fixU">ভাঙা ইউনিকোড ঠিক করুন</button>
+  <button id="fixA">ভাঙা বিজয় ঠিক করুন</button>
+  <button id="clear">সব মুছুন</button>
+  <span id="msg" class="note" role="status"></span>
+</div>
+<label for="ansi">SutonnyMJ (ANSI) <span id="nofont" hidden>এই পিসিতে SutonnyMJ ফন্ট নেই, তাই নিচের লেখা এলোমেলো দেখাবে</span></label>
+<textarea id="ansi" spellcheck="false" autocomplete="off"></textarea>
+<details>
+  <summary>লেখার নিয়ম</summary>
+  <p>Avro ফোনেটিকের মতোই লিখুন। রেফ: <b>rr</b> (korrm কর্ম)। য-ফলা: <b>y</b> বা <b>Z</b>। ব-ফলা: <b>w</b>। ৎ: <b>t``</b>। চন্দ্রবিন্দু: <b>^</b>।</p>
+  <p>যেকোনো দুই অক্ষর জোড়া দিতে মাঝে <b>,,</b> দিন: ruk,,miNI রুক্মিণী।</p>
+  <p>সাজেশন এলে ↓ ↑ দিয়ে বাছুন, অথবা ক্লিক করুন। স্পেস দিলে ভুল বানান নিজে ঠিক হয়; না চাইলে সাথে সাথে Backspace চাপুন।</p>
+</details>
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const H = "\u09CD", ZWJ = "\u200D", ZWNJ = "\u200C";
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const isIn = (s, c) => c !== undefined && c !== "" && s.includes(c);
+const space = c => /\s/.test(c);
+
+/* ---------- SutonnyMJ conversion (same rules as src/Ansi.cs) ---------- */
+const Ansi = (() => {
+  const { single, conj, half, rev } = DATA, Kars = "ািীুূৃেৈোৌ", Stem = "খঘণথধনপবময়যলষসগশ";
+  const revMax = Math.max(...Object.keys(rev).map(k => k.length));
+  const isCons = c => c !== undefined && ((c >= "ক" && c <= "হ") || c === "\u09DC" || c === "\u09DD" || c === "\u09DF" || c === "ৎ");
+  const joins = c => isCons(c) && c !== "ৎ";
+  const isBangla = c => c >= "\u0980" && c <= "\u09FF";
+  const normalize = s => s.replaceAll("\u09A1\u09BC", "\u09DC").replaceAll("\u09A2\u09BC", "\u09DD").replaceAll("\u09AF\u09BC", "\u09DF")
+    .replaceAll("\u09AC\u09BC", "\u09B0").replaceAll("\u09C7\u09BE", "\u09CB").replaceAll("\u09C7\u09D7", "\u09CC").replaceAll("\u0985\u09BE", "\u0986")
+    .replaceAll("\u09B0" + ZWNJ + H, "\u09B0" + ZWJ + H);
+  const loose = { "া": "v", "ি": "w", "ী": "x", "ু": "z", "ূ": "‚", "ৃ": "…", "ে": "‡", "ৈ": "‰", "ো": "‡v", "ৌ": "‡Š" };
+
+  function body(cl) {
+    if (cl.length === 1) return single[cl[0]];
+    const key = cl.join(H);
+    if (has(conj, key)) return conj[key];
+    const last = cl[cl.length - 1], before = cl[cl.length - 2], rest = cl.slice(0, -1), stem = Stem.includes(before);
+    switch (last) {
+      case "য": return body(rest) + "¨";
+      case "র": return body(rest) + (stem ? "Ö" : "ª");
+      case "ব": return body(rest) + (rest.length === 1 && (before === "ধ" || before === "ব") ? "Ÿ" : rest.length === 1 && stem ? "¦" : "¡");
+      case "ম": return body(rest) + "¥";
+      case "ন": return body(rest) + "œ";
+      case "ণ": return body(rest) + "è";
+      case "ল": return body(rest) + ("পলশমষ".includes(before) ? "ø" : "¬");
+    }
+    const tail = cl.slice(1);
+    if (has(half, cl[0])) return half[cl[0]] + body(tail);
+    for (let n = cl.length - 1; n >= 2; n--) { const k = cl.slice(0, n).join(H); if (has(conj, k)) return conj[k] + "&" + body(cl.slice(n)); }
+    return single[cl[0]] + "&" + body(tail);
+  }
+
+  function fromUnicode(text) {
+    const s = normalize(text); let o = "", i = 0;
+    while (i < s.length) {
+      let c = s[i];
+      if (c === "র" && s[i + 1] === H && s[i + 2] === "ঋ") { o += "F©"; i += 3; continue; }
+      if (!joins(c)) {
+        i++; const p = o[o.length - 1];
+        if (c === "আ") o += "Av";
+        else if (has(single, c)) o += single[c];
+        else if (c === ZWJ || c === ZWNJ) ;
+        else if (c === H && s[i] === "য") { o += "¨"; i++; }
+        else if (c === H) o += "&";
+        else if (has(loose, c)) o += loose[c];
+        else if (c === "\u09D7") o += "Š";
+        else if (c === "“") o += isIn("iª«Ö", p) ? "“" : "Ò";
+        else if (c === "”") o += i < s.length && isBangla(s[i]) ? "”" : "Ó";
+        else if (c === "‘") o += isIn("š¯", p) ? "‘" : "Ô";
+        else if (c === "’") o += isIn("š¯", p) ? "’" : "Õ";
+        else if (c === "—") o += isIn("š¯", p) ? "—" : "Ñ";
+        else if (c === "–") o += "Ñ";
+        else o += c;
+        continue;
+      }
+      let reph = false;
+      if (c === "র" && s[i + 1] === H && joins(s[i + 2])) { reph = true; i += 2; }
+      const cl = [s[i++]]; let dangling = false;
+      while (i < s.length) {
+        let j = i;
+        if (s[j] === ZWJ && s[j + 1] === H) j++;
+        if (s[j] !== H) break;
+        let k = j + 1;
+        if (s[k] === ZWJ) k++;
+        if (joins(s[k])) { cl.push(s[k]); i = k + 1; }
+        else { dangling = true; i = k; if (s[i] === ZWNJ) i++; break; }
+      }
+      let kar = "";
+      if (!dangling && i < s.length && Kars.includes(s[i])) kar = s[i++];
+
+      const p = o[o.length - 1], start = p === undefined || space(p) || "([{-/\"'ÒÔÑ".includes(p);
+      if (kar === "ি") o += "w";
+      else if (kar === "ে" || kar === "ো" || kar === "ৌ") o += start ? "†" : "‡";
+      else if (kar === "ৈ") o += start ? "ˆ" : "‰";
+      const last = cl[cl.length - 1], key = cl.join(H), ra = cl.length > 1 && last === "র";
+      let b = null;
+      if (kar === "ু") b = { "গ": "¸", "শ": "ï", "হ": "û", "ন্ত": "š‘", "স্ত": "¯‘", "র": "iæ" }[key] || (ra ? body(cl) + "æ" : null);
+      else if (kar === "ৃ" && key === "হ") b = "ü";
+      else if (kar === "ূ" && (key === "র" || ra)) b = body(cl) + "ƒ";
+      if (b !== null) o += b;
+      else {
+        o += body(cl); const stem = cl.length === 1 && Stem.includes(last);
+        if (kar === "ু") o += stem ? "y" : "z"; else if (kar === "ূ") o += stem ? "~" : "‚"; else if (kar === "ৃ") o += stem ? "„" : "…";
+      }
+      if (reph) o += "©";
+      if (kar === "া" || kar === "ো") o += "v"; else if (kar === "ী") o += "x"; else if (kar === "ৌ") o += "Š";
+      if (dangling) o += "&";
+    }
+    return o;
+  }
+
+  function toUnicode(a) {
+    let o = "", pre = "", cl = "", kar = "", sign = "", reph = false, i = 0;
+    const flush = () => {
+      const k = pre === "ে" && kar === "া" ? "ো" : pre === "ে" && kar === "ৗ" ? "ৌ" : pre + kar;
+      if (reph) o += "র্";
+      o += cl.startsWith("র্য") ? "র" + ZWJ + cl.slice(1) : cl;
+      if (cl.endsWith(H) && !k && i < a.length && !space(a[i])) o += ZWNJ;
+      o += k + sign; pre = cl = kar = sign = ""; reph = false;
+    };
+    while (i < a.length) {
+      const c = a[i], afterRa = i > 0 && "iª«ÖåÎµ".includes(a[i - 1]); let v, n = 1;
+      if (c === "©") { if (cl) reph = true; else if (o.endsWith("ঋ")) o = o.slice(0, -1) + "র্ঋ"; i++; continue; }
+      if (c === "Ê" && !afterRa) v = "ণ্ড";
+      else if (c === "“") v = afterRa ? "ু" : "“";
+      else if (c === "”" && !(i + 1 < a.length && (/\p{L}/u.test(a[i + 1]) || "‡†¨".includes(a[i + 1])))) v = "”";
+      else {
+        for (n = Math.min(revMax, a.length - i); n >= 1; n--) if (has(rev, a.substr(i, n))) { v = rev[a.substr(i, n)]; break; }
+        if (v === undefined) { n = 1; v = c; }
+      }
+      const flushHere = () => flush();            // i still points at this code, as flush() expects
+      if (v === "ে" || v === "ি" || v === "ৈ") { if (!(cl.endsWith(H) && !kar)) flushHere(); pre = v; i += n; continue; }
+      if ("াীৗুূৃ".includes(v)) {
+        i += n;
+        if (!cl && v === "া" && o.endsWith("অ")) { o = o.slice(0, -1) + "আ"; continue; }
+        if (!cl && !pre) { o += v; continue; }
+        kar += v; continue;
+      }
+      if (v === "ঁ") { i += n; if (cl) sign += v; else o += v; continue; }
+      if (v[0] === H) { i += n; if (!cl) o += v; else if (cl.endsWith(H)) cl += v.slice(1); else cl += v; continue; }
+      if (joins(v[0])) {
+        if (!(cl.endsWith(H) && !kar) && cl) flushHere();
+        i += n; const end = v[v.length - 1];
+        if (end === "ু" || end === "ৃ") { cl += v.slice(0, -1); kar = end; } else cl += v;
+        continue;
+      }
+      flushHere(); i += n; o += v;
+    }
+    flush();
+    return normalize(o);
+  }
+  const fixAnsi = a => fromUnicode(toUnicode(a).replaceAll(H + ZWNJ, H));
+  const fixUnicode = s => s.split(/(\s)/).map(t => {
+    if (!t || space(t)) return t;
+    let bn = false, hi = false;
+    for (let i = 0; i < t.length; i++) { const c = t[i]; if (isBangla(c)) bn = true; else if (c > "\x7E" && c !== ZWJ && c !== ZWNJ && !"“”‘’–—…".includes(c)) hi = true; }
+    const q = t.indexOf("”");
+    if (bn && !hi) hi = t.includes("র“") || (q >= 0 && q + 1 < t.length && isBangla(t[q + 1]));
+    return bn && hi ? toUnicode(fromUnicode(t)) : normalize(t);
+  }).join("");
+  return { fromUnicode, toUnicode, fixAnsi, fixUnicode, normalize };
+})();
+
+/* ---------- Roman to Bangla (same rules as src/Phonetic.cs) ---------- */
+const Phonetic = (() => {
+  const map = DATA.map, maxLen = Math.max(...Object.keys(map).map(k => k.length));
+  const vowel = c => !!c && "aeiou".includes(c.toLowerCase()), cons = c => /^[a-z]$/i.test(c) && !vowel(c), joinsRa = c => cons(c) && !"rywx".includes(c);
+  const digit = c => c >= "0" && c <= "9";
+  function contextual(k, prev, next) {
+    const ac = cons(prev), start = !ac && !vowel(prev);
+    switch (k) {
+      case "a": return start ? "আ" : ac ? "া" : prev === "a" ? "আ" : "\u09DFা";
+      case "i": return ac ? "ি" : "ই";
+      case "I": case "ee": return ac ? "ী" : "ঈ";
+      case "u": case "oo": return ac ? "ু" : "উ";
+      case "U": return ac ? "ূ" : "ঊ";
+      case "e": return ac ? "ে" : "এ";
+      case "O": return ac ? "ো" : "ও";
+      case "OI": return ac ? "ৈ" : "ঐ";
+      case "OU": return ac ? "ৌ" : "ঔ";
+      case "rri": return ac ? "ৃ" : "ঋ";
+      case "o": return start ? "অ" : ac ? "" : prev === "o" ? "অ" : "ও";
+      case "y": return ac ? "্য" : start ? "ই\u09DF" : "\u09DF";
+      case "w": return ac ? "্ব" : start && vowel(next) ? "ও\u09DF" : "ও";
+      case "x": return start ? "এক্স" : "ক্স";
+      case "rZ": case "ry": return joinsRa(prev) ? "্র্য" : "র" + ZWJ + "্য";
+      case "rr": if (!ac && cons(next) && next !== "r") return "র্"; return ac && prev !== "r" ? "্রর" : "রর";
+      case "r": return joinsRa(prev) && prev !== "Z" ? "্র" : "র";
+      case ",,": return cons(next) ? H : H + ZWNJ;
+    }
+    return "";
+  }
+  function parse(input) {
+    const s = input.replace(/[A-Z]/g, c => "oiudgjnrstyz".includes(c.toLowerCase()) ? c : c.toLowerCase());
+    let o = "", i = 0;
+    while (i < s.length) {
+      if (s[i] === "." && i > 0 && digit(s[i - 1]) && i + 1 < s.length && digit(s[i + 1])) { o += "."; i++; continue; }
+      let n = Math.min(maxLen, s.length - i);
+      while (n >= 1 && !has(map, s.substr(i, n))) n--;
+      if (!n) { o += s[i++]; continue; }
+      const k = s.substr(i, n);
+      o += map[k] === null ? contextual(k, s[i - 1] || "", s[i + n] || "") : map[k];
+      i += n;
+    }
+    return Ansi.normalize(o);
+  }
+  return { parse };
+})();
+
+/* ---------- Suggestions and safe corrections (same rules as src/Words.cs) ---------- */
+const Words = (() => {
+  const index = new Map(), looseIx = new Map(), bySize = new Map(), known = new Set(), builtin = {};
+  const put = (d, k, v) => { const l = d.get(k); if (l) l.push(v); else d.set(k, [v]); };
+  const Ends = "গুলোকে গুলোর গুলোতে গুলো গুলি দেরকে দের সমূহের সমূহ ভাবে টির টিকে টিতে টি টা কে তে ের রা েও র ে ই ও \u09DF".split(" ");
+  const classes = {}; for (const p of "শষস=s ঙং=G জয=j টতৎ=t ঠথ=T ডদ=d ঢধ=D র\u09DC\u09DD=r িীইঈৈঐ=i ুূউঊৌঔ=u াআ=a েএ=e খ=K নণঞ=n".split(" ")) for (const c of p.slice(0, -2)) classes[c] = p.slice(-1);
+  const silent = "অওো\u09DFঁঃ" + H + ZWNJ + ZWJ;
+  function key(w, rephJa = true) {
+    let b = "";
+    for (let i = 0; i < w.length; i++) {
+      const c = w[i], sub = i > 0 && w[i - 1] === H, two = i > 1 ? w[i - 2] : "";
+      if (sub && (c === "ব" || (c === "য" && !(rephJa && two === "র")))) continue;
+      if (sub && c === "ম" && isIn("ষশসতদ", two)) continue;
+      if (silent.includes(c)) continue;
+      let m = classes[c] || c;
+      if (c === "ঋ" || c === "ৃ") { b += "r"; m = "i"; }
+      else if (sub && c === "ষ" && two === "ক") { b = b.slice(0, -1); m = "K"; }
+      else if (sub && c === "ঞ" && two === "জ") { b = b.slice(0, -1); m = "g"; }
+      if (b[b.length - 1] !== m) b += m;
+    }
+    return b;
+  }
+  const fold = (s, from, to) => s.replace(/[^]/g, c => { const j = from.indexOf(c); return j < 0 ? c : to[j]; });
+  const loose = k => fold(k, "KTDঘঝফভছ", "ktdগjপবচ").replace(/([^])\1+/g, "$1");
+  const sound = w => fold(w.replaceAll("ক্ষ", "ক#").replaceAll("জ্ঞ", "জ#").replaceAll("্য", "#"), "ষশণযীূঈঊঙৎ", "সসনজিুইউংত");
+  const bare = w => sound(w.replaceAll("র্", "র").replaceAll("ো", ""));
+  const count = (w, p) => w.split(p).length - 1;
+  const heard = p => p.replaceAll("শ্তহ", "ষ্ঠ").replaceAll("স্তহ", "স্থ").replaceAll("শ্ত", "ষ্ট");
+  const put2 = (k, w) => { if (!index.has(k) && k) put(bySize, k[0] + k.length, k); put(index, k, w); put(looseIx, loose(k), w); };
+  for (const x of DATA.words) { const w = Ansi.normalize(x); if (known.has(w)) continue; known.add(w); const k = key(w), k2 = key(w, false); put2(k, w); if (k2 !== k) put2(k2, w); }
+  for (const k in DATA.auto) builtin[k] = Ansi.normalize(DATA.auto[k]);
+
+  function distance(a, b) {
+    let p = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(c[j - 1] + 1, p[j] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+    return p[b.length];
+  }
+  function oneOff(a, b) {
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (a.length === b.length) return (i + 1 < a.length && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2)) || a.slice(i + 1) === b.slice(i + 1);
+    return a.length < b.length ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
+  }
+  function addBest(r, words, p, end) {
+    const s = words.map(w => [distance(p, w), w]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+    for (const [, w] of s) if (r.length < 14 && !r.includes(w + end)) r.push(w + end);
+  }
+  function similar(p) {
+    const r = []; p = heard(p); const k = key(p);
+    if (index.has(k)) addBest(r, index.get(k), p, "");
+    for (const e of Ends) if (p.length > e.length + 2 && p.endsWith(e)) { const st = p.slice(0, -e.length), t = index.get(key(st)); if (t) addBest(r, t, st, e); }
+    if (r.length < 3 && looseIx.has(loose(k))) addBest(r, looseIx.get(loose(k)), p, "");
+    if (!r.length && k.length >= 4) for (let n = k.length - 1; n <= k.length + 1; n++)
+      for (const c of bySize.get(k[0] + n) || []) if (oneOff(k, c)) { addBest(r, index.get(c), p, ""); if (r.length > 12) break; }
+    return r;
+  }
+  function split(roman) {
+    let a = 0, z = roman.length;
+    while (a < z && !/\p{L}/u.test(roman[a])) a++;
+    while (z > a && ":.,;!?)]}\"'-".includes(roman[z - 1])) z--;
+    return [roman.slice(0, a), roman.slice(a, z), roman.slice(z)];
+  }
+  function compose(roman) {
+    const [a, core, z] = split(roman), plain = Phonetic.parse(roman);
+    if (!core) return [plain];
+    const before = Phonetic.parse(a), after = Phonetic.parse(z), r = [];
+    if (has(builtin, core)) r.push(before + builtin[core] + after);
+    if (!r.includes(plain)) r.push(plain);
+    if (core.length > 1) for (const w of similar(Phonetic.parse(core))) { const x = before + w + after; if (r.length < 7 && !r.includes(x)) r.push(x); }
+    return r;
+  }
+  function only(p, end) {
+    const l = index.get(key(p)); let hit = null;
+    if (p.length < 4 || !l) return null;
+    for (const w of l) if (sound(w) === sound(p) || (bare(w) === bare(p) && count(w, "র্") >= count(p, "র্") && count(w, "ো") >= count(p, "ো"))) { if (hit !== null) return null; hit = w; }
+    return hit === null ? null : hit + end;
+  }
+  function autoFix(roman) {
+    const [a, core, z] = split(roman);
+    if (core.length < 3 || has(builtin, core)) return null;
+    let p = Phonetic.parse(core);
+    if (known.has(p)) return null;
+    p = heard(p); let hit = only(p, "");
+    if (hit === null) for (const e of Ends) if (p.length > e.length + 2 && p.endsWith(e)) {
+      const st = p.slice(0, -e.length); if (known.has(st)) return null;
+      hit = only(st, e); if (hit !== null) break;
+    }
+    return hit === null ? null : Phonetic.parse(a) + hit + Phonetic.parse(z);
+  }
+  return { compose, autoFix };
+})();
+
+/* ---------- Page ---------- */
+const $ = id => document.getElementById(id), uni = $("uni"), ansi = $("ansi"), hints = $("hints");
+let bangla = true, buf = "", from = 0, len = 0, options = [], choice = 0, undo = null, busy = false, made = "", madeFrom = "";
+
+// execCommand keeps the browser's own Ctrl+Z working
+function put(start, end, text) {
+  busy = true; uni.setSelectionRange(start, end);
+  if (text) document.execCommand("insertText", false, text); else if (end > start) document.execCommand("delete");
+  busy = false;
+}
+function toAnsi() { madeFrom = uni.value; made = ansi.value = Ansi.fromUnicode(madeFrom); }
+function reset() { buf = ""; options = []; choice = 0; draw(); }
+function write(text) { put(from, from + len, text); len = text.length; }
+function compose() { options = buf ? Words.compose(buf) : []; choice = 0; write(options[0] || ""); draw(); }
+function choose(i) { choice = i; write(options[i]); draw(); }
+function draw() {
+  hints.textContent = "";
+  if (options.length > 1) options.forEach((w, i) => {
+    const b = document.createElement("button"); b.textContent = w; b.className = i === choice ? "on" : ""; b.tabIndex = -1;
+    b.addEventListener("mousedown", e => { e.preventDefault(); choose(i); });
+    hints.append(b);
+  });
+}
+function finish() {
+  const fixed = choice === 0 && buf ? Words.autoFix(buf) : null, old = options[choice];
+  if (fixed !== null && fixed !== old) { write(fixed); undo = { at: from, size: fixed.length + 1, text: old + " " }; }
+  reset();
+}
+uni.addEventListener("beforeinput", e => {
+  if (busy || !bangla || e.isComposing) return;
+  const last = undo; undo = null;
+  if (e.inputType === "insertText" && e.data && e.data.length === 1 && e.data > " " && e.data <= "~") {
+    e.preventDefault();
+    if (!buf) { from = uni.selectionStart; len = uni.selectionEnd - from; }
+    buf += e.data; compose();
+  } else if (e.inputType === "insertText" && e.data === " " && buf) {
+    e.preventDefault(); finish(); const at = uni.selectionStart; put(at, at, " ");
+  } else if (e.inputType === "deleteContentBackward" && buf) {
+    e.preventDefault(); buf = buf.slice(0, -1); compose();
+  } else if (e.inputType === "deleteContentBackward" && last && uni.selectionStart === uni.selectionEnd && uni.selectionStart === last.at + last.size) {
+    e.preventDefault(); put(last.at, last.at + last.size, last.text);
+  } else reset();
+});
+uni.addEventListener("input", () => { if (!busy) toAnsi(); else queueMicrotask(toAnsi); });
+uni.addEventListener("keydown", e => {
+  if (buf && options.length > 1 && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); choose((choice + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length); }
+  else if (/^(Arrow|Home|End|Page)/.test(e.key)) { undo = null; reset(); }
+});
+uni.addEventListener("mousedown", () => { undo = null; reset(); });
+uni.addEventListener("blur", () => { undo = null; reset(); });
+
+function toggle() { bangla = !bangla; undo = null; reset(); $("lang").textContent = bangla ? "বাংলা" : "English"; $("lang").classList.toggle("main", bangla); uni.focus(); }
+$("lang").addEventListener("click", toggle);
+document.addEventListener("keydown", e => { if (e.key === "F9") { e.preventDefault(); toggle(); } });
+
+let timer; function say(t) { $("msg").textContent = t; clearTimeout(timer); timer = setTimeout(() => $("msg").textContent = "", 5000); }
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/ {2}/g, " \u00A0");
+// Word reads the font from this HTML; English words keep a Latin font
+function wordHtml() {
+  const span = (font, s) => `<span style="font-size:14.0pt;font-family:'${font}';mso-ascii-font-family:'${font}';mso-hansi-font-family:'${font}';mso-fareast-font-family:'${font}';mso-bidi-font-family:'${font}'">${esc(s)}</span>`;
+  const line = l => ansi.value !== made ? span("SutonnyMJ", l) : (l.match(/[A-Za-z]+|[^A-Za-z]+/g) || []).map(t => /[A-Za-z]/.test(t) ? span("Times New Roman", t) : span("SutonnyMJ", Ansi.fromUnicode(t))).join("");
+  return (ansi.value !== made ? ansi.value : madeFrom).split("\n").map(l => `<p class=MsoNormal style="margin:0">${line(l) || "&nbsp;"}</p>`).join("");
+}
+function copy(text, html, done) {
+  if (!text) { say("আগে কিছু লিখুন"); return; }
+  const on = e => { e.preventDefault(); e.stopImmediatePropagation(); e.clipboardData.setData("text/plain", text); if (html) e.clipboardData.setData("text/html", html); };
+  document.addEventListener("copy", on, true);
+  const ok = document.execCommand("copy");
+  document.removeEventListener("copy", on, true);
+  say(ok ? done : "কপি হয়নি। লেখা সিলেক্ট করে Ctrl+C চাপুন");
+}
+$("copyA").addEventListener("click", () => copy(ansi.value, wordHtml(), "কপি হয়েছে। Word-এ Ctrl+V চাপুন"));
+$("copyU").addEventListener("click", () => copy(uni.value, "", "কপি হয়েছে"));
+function setUni(t) { reset(); uni.focus(); put(0, uni.value.length, t); }
+$("toU").addEventListener("click", () => setUni(Ansi.toUnicode(ansi.value)));
+$("fixU").addEventListener("click", () => setUni(Ansi.fixUnicode(uni.value)));
+$("fixA").addEventListener("click", () => { ansi.value = Ansi.fixAnsi(ansi.value); });
+$("clear").addEventListener("click", () => { setUni(""); ansi.value = made = madeFrom = ""; });
+
+(() => { // is the font installed?
+  const g = document.createElement("canvas").getContext("2d"), w = f => { g.font = "40px " + f; return g.measureText("AvwgKLMN").width; };
+  $("nofont").hidden = w("SutonnyMJ, monospace") !== w("monospace") || w("SutonnyMJ, serif") !== w("serif");
+})();
+</script>
+</body>
+</html>

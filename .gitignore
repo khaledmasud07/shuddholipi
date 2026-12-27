@@ -1,0 +1,18 @@
+# build output
+dist/
+app.ico
+
+# per-user runtime files (never commit)
+settings.ini
+my-words.txt
+extra-words.txt
+
+# test and scratch artifacts
+tests/*.exe
+tests/settings.ini
+tests/edge*/
+*.png
+
+# generated test data
+tests/out.tsv
+tests/all.txt

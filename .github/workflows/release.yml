@@ -1,0 +1,70 @@
+# Builds ShuddhoLipi on a clean Windows runner and gets the .exe signed by SignPath.
+# Runs on a pushed tag like v1.2, or manually from the Actions tab.
+#
+# Before this works you must, once, on the SignPath side (see SIGNING.md):
+#   - have the project approved by SignPath Foundation (free, open-source),
+#   - set the repo variable  SIGNPATH_ORGANIZATION_ID
+#   - set the repo secret     SIGNPATH_API_TOKEN
+#   - make sure the project-slug and signing-policy-slug below match your SignPath project.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to create the GitHub Release
+
+jobs:
+  build-sign:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned exe
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Upload unsigned exe for signing
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: shuddholipi-unsigned
+          path: dist/ShuddhoLipi.exe
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        uses: signpath/github-action-submit-signing-request@v2
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''   # until SignPath approves the project, releases are unsigned
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: shuddholipi
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600   # every release needs a manual approval in SignPath
+          output-artifact-directory: dist   # signed ShuddhoLipi.exe lands back here
+
+      - name: Package portable folder and web build
+        shell: pwsh
+        run: |
+          ./package.ps1 -SkipSign   # exe is already signed by SignPath
+          ./build-web.ps1
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: shuddholipi-signed
+          path: |
+            dist/ShuddhoLipi-1.2.zip
+            dist/ShuddhoLipi-web.html
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ShuddhoLipi-1.2.zip
+            dist/ShuddhoLipi-web.html
