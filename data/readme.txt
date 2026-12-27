@@ -22,6 +22,6 @@ For the IT department
 - If hooks are not allowed, set NoHook=1 in settings.ini: the app then never installs the hook and works only in its own window.
 - See IT-GUIDE.txt for ways to allow it.
 - The full source is in source.zip. build.ps1 rebuilds it with the C# compiler included in Windows.
-- The exe is signed with a self-signed certificate (ShuddhoLipi.cer), so Windows shows an unknown publisher until you trust it. To allow it, use the SHA-256 value in SHA256.txt or the certificate in your allow-list.
+- The exe is not signed with a trusted certificate, so Windows shows an unknown publisher. Copies that come with ShuddhoLipi.cer are self-signed. To allow the app, use the SHA-256 value in SHA256.txt in your allow-list.
 
 Typing follows the Avro Phonetic scheme by OmicronLab. This is a separate program and is not made or endorsed by OmicronLab.
